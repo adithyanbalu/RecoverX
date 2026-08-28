@@ -1,450 +1,707 @@
-import Link from "next/link";
+"use client";
 
-export default function Home() {
-  const metrics = [
-    {
-      label: "Revenue Recovered",
-      value: "$48,290",
-      change: "+12.5%",
-      description: "vs. previous period",
-    },
-    {
-      label: "Failed Payments",
-      value: "1,284",
-      change: "+8.2%",
-      description: "this month",
-    },
-    {
-      label: "Recovery Rate",
-      value: "76.4%",
-      change: "+4.6%",
-      description: "vs. previous period",
-    },
-    {
-      label: "Pending Recovery",
-      value: "$12,840",
-      change: "142",
-      description: "payments awaiting action",
-    },
-  ];
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+
+type Payment = {
+  id: number;
+  paymentId: string;
+  customerId: string;
+  amount: number;
+  currency: string;
+  status: string;
+  failureCode?: string;
+  failureReason?: string;
+  attemptNumber: number;
+  previousSuccessfulPayments: number;
+  previousFailedPayments: number;
+  createdAt: string;
+};
+
+export default function HomePage() {
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const loadPayments = async () => {
+      try {
+        const response = await fetch(
+          "http://localhost:8080/api/payments"
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to fetch payments");
+        }
+
+        const data: Payment[] = await response.json();
+
+        setPayments(data);
+      } catch (err) {
+        console.error(err);
+
+        setError(
+          "Unable to connect to RecoverX backend."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadPayments();
+  }, []);
+
+  const stats = useMemo(() => {
+    const total = payments.length;
+
+    const failed = payments.filter(
+      (payment) =>
+        payment.status.toUpperCase() === "FAILED"
+    ).length;
+
+    const recovered = payments.filter(
+      (payment) =>
+        payment.status.toUpperCase() === "RECOVERED"
+    ).length;
+
+    const atRisk = payments
+      .filter(
+        (payment) =>
+          payment.status.toUpperCase() === "FAILED"
+      )
+      .reduce(
+        (sum, payment) =>
+          sum + Number(payment.amount || 0),
+        0
+      );
+
+    const recoveredAmount = payments
+      .filter(
+        (payment) =>
+          payment.status.toUpperCase() === "RECOVERED"
+      )
+      .reduce(
+        (sum, payment) =>
+          sum + Number(payment.amount || 0),
+        0
+      );
+
+    const recoveryRate =
+      total > 0
+        ? Math.round((recovered / total) * 100)
+        : 0;
+
+    return {
+      total,
+      failed,
+      recovered,
+      atRisk,
+      recoveredAmount,
+      recoveryRate,
+    };
+  }, [payments]);
+
+  const formatCurrency = (
+    amount: number,
+    currency = "INR"
+  ) => {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  };
+
+  const formatDate = (date: string) => {
+    return new Date(date).toLocaleDateString(
+      "en-IN",
+      {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }
+    );
+  };
+
+  const getFailureLabel = (
+    code?: string
+  ) => {
+    if (!code) return "Unknown";
+
+    return code
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(
+        /\b\w/g,
+        (char) => char.toUpperCase()
+      );
+  };
 
   return (
-    <div className="min-h-screen bg-[#050505] px-8 py-8">
-      {/* Dashboard Header */}
-      <header className="flex items-start justify-between">
-        <div>
-          <p className="mb-2 text-xs font-medium uppercase tracking-widest text-red-400">
-            Revenue Intelligence
-          </p>
+    <main className="min-h-screen bg-[#050505] px-4 py-6 text-white sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
 
-          <h1 className="text-3xl font-semibold tracking-tight text-white">
-            Dashboard
-          </h1>
+        {/* Top bar */}
 
-          <p className="mt-2 text-sm text-zinc-500">
-            Monitor failed payments and AI-powered recovery activity.
-          </p>
-        </div>
+        <header className="mb-8 flex flex-col justify-between gap-5 md:flex-row md:items-end">
 
-        <div className="flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/50 px-3 py-2">
-          <span className="h-2 w-2 rounded-full bg-green-500" />
-
-          <span className="text-xs font-medium text-zinc-300">
-            AI Engine Operational
-          </span>
-        </div>
-      </header>
-
-      {/* KPI Metrics */}
-      <section className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => (
-          <div
-            key={metric.label}
-            className="rounded-xl border border-zinc-800 bg-[#0d0d0f] p-5 transition hover:border-zinc-700"
-          >
-            <p className="text-sm text-zinc-500">{metric.label}</p>
-
-            <div className="mt-3 flex items-end justify-between">
-              <p className="text-2xl font-semibold tracking-tight text-white">
-                {metric.value}
-              </p>
-
-              <span className="text-xs font-medium text-green-400">
-                {metric.change}
-              </span>
-            </div>
-
-            <p className="mt-2 text-xs text-zinc-600">
-              {metric.description}
-            </p>
-          </div>
-        ))}
-      </section>
-
-      {/* AI Recovery Overview */}
-      <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* Latest Recovery Decision */}
-        <div className="rounded-xl border border-zinc-800 bg-[#0d0d0f] p-6 lg:col-span-2">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-medium uppercase tracking-widest text-red-400">
-                AI Recovery Engine
-              </p>
-
-              <h2 className="mt-2 text-xl font-semibold text-white">
-                Latest Recovery Decision
-              </h2>
-            </div>
-
-            <span className="rounded-full border border-green-500/20 bg-green-500/10 px-3 py-1 text-xs font-medium text-green-400">
-              High Confidence
-            </span>
-          </div>
-
-          <div className="mt-6 rounded-lg border border-zinc-800 bg-[#080809] p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs text-zinc-500">Payment</p>
-
-                <p className="mt-1 font-mono text-sm text-white">
-                  pay_demo_failure
-                </p>
-              </div>
-
-              <div className="rounded-lg bg-red-500/10 px-4 py-2">
-                <p className="text-xs uppercase tracking-wider text-red-400">
-                  Recommended Action
-                </p>
-
-                <p className="mt-1 text-lg font-semibold text-red-400">
-                  RETRY
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 border-t border-zinc-800 pt-5">
-              <p className="text-xs uppercase tracking-wider text-zinc-500">
-                AI Reasoning
-              </p>
-
-              <p className="mt-2 text-sm leading-6 text-zinc-300">
-                Transient network failure or soft decline detected; temporary
-                delay recommended before retrying.
-              </p>
-            </div>
-
-            <div className="mt-5 flex items-center justify-between">
-              <div>
-                <p className="text-xs text-zinc-500">Confidence</p>
-
-                <p className="mt-1 text-sm font-medium text-white">
-                  85%
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs text-zinc-500">
-                  Recommended Delay
-                </p>
-
-                <p className="mt-1 text-sm font-medium text-white">
-                  15 minutes
-                </p>
-              </div>
-
-              <button className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-600">
-                Execute Recovery
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Recovery Status */}
-        <div className="rounded-xl border border-zinc-800 bg-[#0d0d0f] p-6">
-          <p className="text-xs font-medium uppercase tracking-widest text-zinc-500">
-            Recovery Status
-          </p>
-
-          <h2 className="mt-2 text-xl font-semibold text-white">
-            System Activity
-          </h2>
-
-          <div className="mt-6 space-y-5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-zinc-400">
-                AI decisions
-              </span>
-
-              <span className="text-sm font-medium text-white">
-                342
-              </span>
-            </div>
-
-            <div className="h-px bg-zinc-800" />
-
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-zinc-400">
-                Successful recoveries
-              </span>
-
-              <span className="text-sm font-medium text-green-400">
-                261
-              </span>
-            </div>
-
-            <div className="h-px bg-zinc-800" />
-
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-zinc-400">
-                Recovery pending
-              </span>
-
-              <span className="text-sm font-medium text-yellow-400">
-                81
-              </span>
-            </div>
-
-            <div className="mt-6 rounded-lg border border-zinc-800 bg-zinc-900/40 p-4">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-green-500" />
-
-                <span className="text-xs font-medium text-zinc-300">
-                  Gemini decision engine online
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Recent Payment Activity */}
-      <section className="mt-6 rounded-xl border border-zinc-800 bg-[#0d0d0f]">
-        <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-5">
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-zinc-500">
-              Payment Operations
-            </p>
+            <div className="mb-3 flex items-center gap-2">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-green-500" />
 
-            <h2 className="mt-2 text-xl font-semibold text-white">
-              Recent Payment Activity
-            </h2>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-500">
+                Recovery Engine Online
+              </span>
+            </div>
+
+            <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+              Revenue Recovery
+              <span className="text-red-400">.</span>
+            </h1>
+
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">
+              Monitor failed payments, understand recovery
+              opportunities, and let AI determine the safest
+              next action.
+            </p>
           </div>
 
-          <button className="rounded-lg border border-zinc-700 px-3 py-2 text-xs font-medium text-zinc-300 transition hover:border-zinc-600 hover:bg-zinc-900 hover:text-white">
-            View all payments
-          </button>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/payments"
+              className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-4 py-2.5 text-sm font-medium text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800 hover:text-white"
+            >
+              View Payments
+            </Link>
+
+            <Link
+              href="/recovery"
+              className="rounded-lg bg-red-500 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-500/10 transition hover:bg-red-600"
+            >
+              Recovery Center
+            </Link>
+          </div>
+        </header>
+
+        {/* Hero metric */}
+
+        <section className="relative mb-6 overflow-hidden rounded-2xl border border-zinc-800 bg-[#0c0c0e]">
+
+          <div className="recoverx-grid absolute inset-0 opacity-40" />
+
+          <div className="absolute right-0 top-0 h-64 w-64 rounded-full bg-red-500/10 blur-3xl" />
+
+          <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[1.4fr_0.6fr]">
+
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                Revenue at Risk
+              </p>
+
+              <div className="mt-4 flex items-end gap-4">
+                <h2 className="text-4xl font-semibold tracking-tight sm:text-5xl">
+                  {loading
+                    ? "—"
+                    : formatCurrency(
+                        stats.atRisk
+                      )}
+                </h2>
+
+                {!loading && stats.atRisk > 0 && (
+                  <span className="mb-1 rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400">
+                    Requires attention
+                  </span>
+                )}
+              </div>
+
+              <p className="mt-4 max-w-xl text-sm leading-6 text-zinc-500">
+                Failed transactions currently represent
+                recoverable revenue. RecoverX analyzes each
+                failure before recommending an action.
+              </p>
+
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Link
+                  href="/recovery"
+                  className="rounded-lg bg-red-500 px-4 py-2.5 text-sm font-semibold transition hover:bg-red-600"
+                >
+                  Analyze Recovery
+                </Link>
+
+                <Link
+                  href="/analytics"
+                  className="rounded-lg border border-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-300 transition hover:bg-zinc-900"
+                >
+                  View Analytics →
+                </Link>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-center lg:justify-end">
+
+              <div className="relative flex h-44 w-44 items-center justify-center rounded-full border border-red-500/20 bg-red-500/[0.03]">
+
+                <div className="absolute inset-3 rounded-full border border-zinc-800" />
+
+                <div className="text-center">
+                  <p className="text-4xl font-semibold text-red-400">
+                    {loading
+                      ? "—"
+                      : `${stats.recoveryRate}%`}
+                  </p>
+
+                  <p className="mt-1 text-[10px] font-semibold uppercase tracking-widest text-zinc-500">
+                    Recovery Rate
+                  </p>
+                </div>
+
+              </div>
+
+            </div>
+          </div>
+        </section>
+
+        {/* KPI cards */}
+
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+
+          <MetricCard
+            label="Total Payments"
+            value={
+              loading
+                ? "—"
+                : stats.total.toString()
+            }
+            description="Transactions monitored"
+            icon="◈"
+          />
+
+          <MetricCard
+            label="Failed Payments"
+            value={
+              loading
+                ? "—"
+                : stats.failed.toString()
+            }
+            description="Need recovery analysis"
+            icon="!"
+            danger
+          />
+
+          <MetricCard
+            label="Recovered"
+            value={
+              loading
+                ? "—"
+                : stats.recovered.toString()
+            }
+            description="Successfully recovered"
+            icon="✓"
+            success
+          />
+
+          <MetricCard
+            label="Recovered Revenue"
+            value={
+              loading
+                ? "—"
+                : formatCurrency(
+                    stats.recoveredAmount
+                  )
+            }
+            description="Revenue saved"
+            icon="₹"
+            success
+          />
+
+        </section>
+
+        {/* Main content */}
+
+        <section className="mt-6 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
+
+          {/* Recent payments */}
+
+          <div className="recoverx-card overflow-hidden">
+
+            <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-5">
+
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                  Live Operations
+                </p>
+
+                <h2 className="mt-1 text-lg font-semibold text-white">
+                  Recent Payment Activity
+                </h2>
+              </div>
+
+              <Link
+                href="/payments"
+                className="text-xs font-medium text-red-400 transition hover:text-red-300"
+              >
+                View all →
+              </Link>
+
+            </div>
+
+            {error && (
+              <div className="m-6 rounded-lg border border-red-500/20 bg-red-500/5 p-4">
+                <p className="text-sm text-red-400">
+                  {error}
+                </p>
+              </div>
+            )}
+
+            {loading ? (
+              <div className="space-y-3 p-6">
+                {[1, 2, 3].map((item) => (
+                  <div
+                    key={item}
+                    className="h-16 animate-pulse rounded-lg bg-zinc-900"
+                  />
+                ))}
+              </div>
+            ) : payments.length === 0 ? (
+              <div className="p-8 text-center">
+                <p className="text-sm text-zinc-500">
+                  No payment activity available.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-zinc-800/80">
+
+                {payments
+                  .slice(0, 5)
+                  .map((payment) => {
+
+                    const recovered =
+                      payment.status.toUpperCase() ===
+                      "RECOVERED";
+
+                    return (
+                      <Link
+                        key={payment.id}
+                        href={`/payments/${payment.paymentId}`}
+                        className="group flex items-center justify-between gap-4 px-6 py-4 transition hover:bg-white/[0.02]"
+                      >
+
+                        <div className="flex min-w-0 items-center gap-4">
+
+                          <div
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
+                              recovered
+                                ? "bg-green-500/10 text-green-400"
+                                : "bg-red-500/10 text-red-400"
+                            }`}
+                          >
+                            {recovered
+                              ? "✓"
+                              : "!"}
+                          </div>
+
+                          <div className="min-w-0">
+
+                            <p className="truncate font-mono text-sm text-zinc-200">
+                              {payment.paymentId}
+                            </p>
+
+                            <p className="mt-1 truncate text-xs text-zinc-600">
+                              {getFailureLabel(
+                                payment.failureCode
+                              )}{" "}
+                              ·{" "}
+                              {formatDate(
+                                payment.createdAt
+                              )}
+                            </p>
+
+                          </div>
+
+                        </div>
+
+                        <div className="text-right">
+
+                          <p className="text-sm font-semibold text-white">
+                            {formatCurrency(
+                              Number(
+                                payment.amount
+                              ),
+                              payment.currency
+                            )}
+                          </p>
+
+                          <p
+                            className={`mt-1 text-[10px] font-semibold uppercase tracking-wider ${
+                              recovered
+                                ? "text-green-400"
+                                : "text-red-400"
+                            }`}
+                          >
+                            {recovered
+                              ? "Recovered"
+                              : "Failed"}
+                          </p>
+
+                        </div>
+
+                      </Link>
+                    );
+                  })}
+
+              </div>
+            )}
+
+          </div>
+
+          {/* AI engine */}
+
+          <div className="recoverx-card relative overflow-hidden p-6">
+
+            <div className="absolute right-0 top-0 h-32 w-32 rounded-full bg-purple-500/10 blur-3xl" />
+
+            <div className="relative">
+
+              <div className="flex items-center justify-between">
+
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-purple-400">
+                    Intelligence
+                  </p>
+
+                  <h2 className="mt-1 text-lg font-semibold">
+                    AI Recovery Engine
+                  </h2>
+                </div>
+
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-500/10 text-purple-400">
+                  ✦
+                </span>
+
+              </div>
+
+              <div className="mt-6 rounded-xl border border-zinc-800 bg-black/30 p-5">
+
+                <div className="flex items-center gap-3">
+
+                  <span className="h-2 w-2 rounded-full bg-green-500" />
+
+                  <span className="text-xs font-medium text-green-400">
+                    Operational
+                  </span>
+
+                </div>
+
+                <p className="mt-4 text-sm leading-6 text-zinc-400">
+                  RecoverX evaluates payment failures,
+                  retry capacity and recovery risk before
+                  recommending the next action.
+                </p>
+
+              </div>
+
+              <div className="mt-5 space-y-3">
+
+                <InsightRow
+                  label="Decision Engine"
+                  value="Active"
+                />
+
+                <InsightRow
+                  label="Guardrails"
+                  value="Enforced"
+                />
+
+                <InsightRow
+                  label="Audit Trail"
+                  value="Recording"
+                />
+
+              </div>
+
+              <Link
+                href="/recovery"
+                className="mt-6 block w-full rounded-lg border border-zinc-800 py-2.5 text-center text-sm font-medium text-zinc-300 transition hover:border-purple-500/30 hover:bg-purple-500/5 hover:text-white"
+              >
+                Open Recovery Engine
+              </Link>
+
+            </div>
+
+          </div>
+
+        </section>
+
+        {/* Bottom intelligence section */}
+
+        <section className="mt-6 grid gap-6 md:grid-cols-3">
+
+          <QuickAction
+            href="/analytics"
+            eyebrow="Performance"
+            title="Recovery Analytics"
+            description="Track recovery rate, revenue impact and payment trends."
+            icon="↗"
+          />
+
+          <QuickAction
+            href="/audit-logs"
+            eyebrow="Compliance"
+            title="Audit Trail"
+            description="Review every recovery decision and execution event."
+            icon="≡"
+          />
+
+          <QuickAction
+            href="/settings"
+            eyebrow="Configuration"
+            title="System Settings"
+            description="Review RecoverX operational configuration."
+            icon="⚙"
+          />
+
+        </section>
+
+        {/* Footer */}
+
+        <footer className="mt-10 flex flex-col justify-between gap-2 border-t border-zinc-900 py-6 text-xs text-zinc-600 sm:flex-row">
+          <p>
+            RecoverX · AI-powered revenue recovery platform
+          </p>
+
+          <p>
+            Test Mode · Recovery Engine v1.0
+          </p>
+        </footer>
+
+      </div>
+    </main>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  description,
+  icon,
+  danger,
+  success,
+}: {
+  label: string;
+  value: string;
+  description: string;
+  icon: string;
+  danger?: boolean;
+  success?: boolean;
+}) {
+  return (
+    <div className="recoverx-card p-5">
+
+      <div className="flex items-start justify-between">
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-zinc-500">
+            {label}
+          </p>
+
+          <p
+            className={`mt-3 text-2xl font-semibold tracking-tight ${
+              danger
+                ? "text-red-400"
+                : success
+                ? "text-green-400"
+                : "text-white"
+            }`}
+          >
+            {value}
+          </p>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-left">
-            <thead>
-              <tr className="border-b border-zinc-800">
-                <th className="px-6 py-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Payment
-                </th>
+        <span
+          className={`flex h-8 w-8 items-center justify-center rounded-lg text-sm ${
+            danger
+              ? "bg-red-500/10 text-red-400"
+              : success
+              ? "bg-green-500/10 text-green-400"
+              : "bg-zinc-800 text-zinc-400"
+          }`}
+        >
+          {icon}
+        </span>
 
-                <th className="px-6 py-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Customer
-                </th>
+      </div>
 
-                <th className="px-6 py-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Amount
-                </th>
+      <p className="mt-3 text-xs text-zinc-600">
+        {description}
+      </p>
 
-                <th className="px-6 py-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Failure Reason
-                </th>
-
-                <th className="px-6 py-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Status
-                </th>
-
-                <th className="px-6 py-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Recovery
-                </th>
-
-                <th className="px-6 py-4 text-xs font-medium uppercase tracking-wider text-zinc-500">
-                  Time
-                </th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {/* Payment 1 */}
-              <tr className="border-b border-zinc-800/70 transition hover:bg-zinc-900/40">
-                <td className="px-6 py-4">
-                  <Link
-                    href="/payments/pay_demo_failure"
-                    className="font-mono text-sm text-white transition hover:text-red-400"
-                  >
-                    pay_demo_failure
-                  </Link>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-300">
-                  Alex Johnson
-                </td>
-
-                <td className="px-6 py-4 text-sm font-medium text-white">
-                  $249.00
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm text-zinc-400">
-                    Network failure
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                    Failed
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm font-medium text-red-400">
-                    Retry
-                  </span>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-500">
-                  2 min ago
-                </td>
-              </tr>
-
-              {/* Payment 2 */}
-              <tr className="border-b border-zinc-800/70 transition hover:bg-zinc-900/40">
-                <td className="px-6 py-4">
-                  <Link
-                    href="/payments/pay_demo_002"
-                    className="font-mono text-sm text-white transition hover:text-red-400"
-                  >
-                    pay_demo_002
-                  </Link>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-300">
-                  Sarah Williams
-                </td>
-
-                <td className="px-6 py-4 text-sm font-medium text-white">
-                  $89.50
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm text-zinc-400">
-                    Insufficient funds
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-yellow-500/10 px-2.5 py-1 text-xs font-medium text-yellow-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-yellow-500" />
-                    Pending
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm font-medium text-yellow-400">
-                    Contact
-                  </span>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-500">
-                  18 min ago
-                </td>
-              </tr>
-
-              {/* Payment 3 */}
-              <tr className="border-b border-zinc-800/70 transition hover:bg-zinc-900/40">
-                <td className="px-6 py-4">
-                  <Link
-                    href="/payments/pay_demo_001"
-                    className="font-mono text-sm text-white transition hover:text-red-400"
-                  >
-                    pay_demo_001
-                  </Link>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-300">
-                  Michael Chen
-                </td>
-
-                <td className="px-6 py-4 text-sm font-medium text-white">
-                  $420.00
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm text-zinc-400">
-                    Card declined
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-green-500/10 px-2.5 py-1 text-xs font-medium text-green-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                    Recovered
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm font-medium text-green-400">
-                    Retry successful
-                  </span>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-500">
-                  42 min ago
-                </td>
-              </tr>
-
-              {/* Payment 4 */}
-              <tr className="transition hover:bg-zinc-900/40">
-                <td className="px-6 py-4">
-                  <Link
-                    href="/payments/pay_demo_003"
-                    className="font-mono text-sm text-white transition hover:text-red-400"
-                  >
-                    pay_demo_003
-                  </Link>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-300">
-                  Emma Davis
-                </td>
-
-                <td className="px-6 py-4 text-sm font-medium text-white">
-                  $175.00
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm text-zinc-400">
-                    Timeout
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="inline-flex items-center gap-2 rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-400">
-                    <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                    Failed
-                  </span>
-                </td>
-
-                <td className="px-6 py-4">
-                  <span className="text-sm font-medium text-red-400">
-                    Retry
-                  </span>
-                </td>
-
-                <td className="px-6 py-4 text-sm text-zinc-500">
-                  1 hr ago
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
+  );
+}
+
+function InsightRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex items-center justify-between border-b border-zinc-900 pb-3 last:border-0 last:pb-0">
+
+      <span className="text-xs text-zinc-500">
+        {label}
+      </span>
+
+      <span className="text-xs font-medium text-zinc-300">
+        {value}
+      </span>
+
+    </div>
+  );
+}
+
+function QuickAction({
+  href,
+  eyebrow,
+  title,
+  description,
+  icon,
+}: {
+  href: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  icon: string;
+}) {
+  return (
+    <Link
+      href={href}
+      className="recoverx-card group p-5 transition hover:-translate-y-0.5"
+    >
+
+      <div className="flex items-start justify-between">
+
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.15em] text-zinc-600">
+            {eyebrow}
+          </p>
+
+          <h3 className="mt-2 text-base font-semibold text-white">
+            {title}
+          </h3>
+        </div>
+
+        <span className="text-lg text-zinc-600 transition group-hover:text-red-400">
+          {icon}
+        </span>
+
+      </div>
+
+      <p className="mt-3 text-xs leading-5 text-zinc-600">
+        {description}
+      </p>
+
+    </Link>
   );
 }
