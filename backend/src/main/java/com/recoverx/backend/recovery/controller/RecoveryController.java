@@ -32,18 +32,18 @@ public class RecoveryController {
         this.recoveryExecutionService = recoveryExecutionService;
     }
 
+    /**
+     * Analyze a payment and generate a recovery decision.
+     *
+     * GET /api/recovery/{paymentId}
+     */
     @GetMapping("/{paymentId}")
     public ResponseEntity<RecoveryDecision> analyzePayment(
             @PathVariable String paymentId
     ) {
 
         return paymentRepository
-                .findAll()
-                .stream()
-                .filter(payment ->
-                        payment.getPaymentId().equals(paymentId)
-                )
-                .findFirst()
+                .findByPaymentId(paymentId)
                 .map(payment ->
                         ResponseEntity.ok(
                                 recoveryService.analyze(payment)
@@ -54,62 +54,74 @@ public class RecoveryController {
                 );
     }
 
+    /**
+     * Validate a recovery decision against guardrails.
+     *
+     * POST /api/recovery/{paymentId}/validate
+     */
     @PostMapping("/{paymentId}/validate")
     public ResponseEntity<GuardrailResult> validateRecovery(
             @PathVariable String paymentId
     ) {
 
         return paymentRepository
-                .findAll()
-                .stream()
-                .filter(payment ->
-                        payment.getPaymentId().equals(paymentId)
-                )
-                .findFirst()
+                .findByPaymentId(paymentId)
                 .map(payment -> {
 
                     RecoveryDecision decision =
                             recoveryService.analyze(payment);
 
-                    GuardrailResult result =
-                            guardrailService.validate(
-                                    payment,
-                                    decision
-                            );
-
-                    return ResponseEntity.ok(result);
-                })
-                .orElseGet(() ->
-                        ResponseEntity.notFound().build()
-                );
-    }
-
-    @PostMapping("/{paymentId}/execute")
-    public ResponseEntity<RecoveryResult> executeRecovery(
-            @PathVariable String paymentId
-    ) {
-
-        return paymentRepository
-                .findAll()
-                .stream()
-                .filter(payment ->
-                        payment.getPaymentId().equals(paymentId)
-                )
-                .findFirst()
-                .map(payment -> {
-
-                    // 1. Generate decision
-                    RecoveryDecision decision =
-                            recoveryService.analyze(payment);
-
-                    // 2. Check guardrails
                     GuardrailResult guardrailResult =
                             guardrailService.validate(
                                     payment,
                                     decision
                             );
 
-                    // 3. Execute only if allowed
+                    return ResponseEntity.ok(guardrailResult);
+                })
+                .orElseGet(() ->
+                        ResponseEntity.notFound().build()
+                );
+    }
+
+    /**
+     * Execute the complete recovery workflow.
+     *
+     * POST /api/recovery/{paymentId}/execute
+     *
+     * Workflow:
+     *
+     * Payment
+     *    ↓
+     * AI Recovery Decision
+     *    ↓
+     * Guardrail Validation
+     *    ↓
+     * Recovery Execution
+     *    ↓
+     * Audit Trail
+     */
+    @PostMapping("/{paymentId}/execute")
+    public ResponseEntity<RecoveryResult> executeRecovery(
+            @PathVariable String paymentId
+    ) {
+
+        return paymentRepository
+                .findByPaymentId(paymentId)
+                .map(payment -> {
+
+                    // Step 1: Generate recovery decision
+                    RecoveryDecision decision =
+                            recoveryService.analyze(payment);
+
+                    // Step 2: Validate decision
+                    GuardrailResult guardrailResult =
+                            guardrailService.validate(
+                                    payment,
+                                    decision
+                            );
+
+                    // Step 3: Execute recovery
                     RecoveryResult result =
                             recoveryExecutionService.execute(
                                     payment,
